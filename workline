@@ -1,0 +1,464 @@
+#!/usr/bin/env python3
+"""workline: a work-item list kept outside the repositories, shared across projects.
+
+Items are Markdown files with a small front matter, one per item, in
+$WORKLINE_DIR (default $XDG_DATA_HOME/workline), under items/<project>/<id>.md.
+Projects and their dependencies are in $XDG_CONFIG_HOME/workline/config.toml.
+Run `workline -h` for the commands.
+"""
+
+import argparse
+import datetime
+import json
+import os
+import subprocess
+import sys
+import tomllib
+from pathlib import Path
+
+KINDS = ("idea", "todo", "design")
+CLOSED = ("done", "dropped", "promoted")
+FIELDS = ("id", "project", "kind", "status", "title", "from", "unblocks", "blocked_by", "created", "closed")
+
+
+def xdg(var, default):
+    return Path(os.environ.get(var) or Path.home() / default)
+
+
+DATA = Path(os.environ["WORKLINE_DIR"]) if os.environ.get("WORKLINE_DIR") else xdg("XDG_DATA_HOME", ".local/share") / "workline"
+CONFIG = xdg("XDG_CONFIG_HOME", ".config") / "workline" / "config.toml"
+
+
+def die(msg):
+    print(f"workline: {msg}", file=sys.stderr)
+    sys.exit(1)
+
+
+def today():
+    return datetime.date.today().isoformat()
+
+
+# ---------------------------------------------------------------- projects
+
+
+def load_config():
+    if not CONFIG.exists():
+        return {}
+    with open(CONFIG, "rb") as f:
+        projects = tomllib.load(f).get("projects", {})
+    for p in projects.values():
+        if "path" in p:
+            p["path"] = os.path.realpath(os.path.expanduser(p["path"]))
+        p.setdefault("depends_on", [])
+    return projects
+
+
+def git(cwd, *args):
+    try:
+        out = subprocess.run(["git", "-C", cwd, *args], capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return out.stdout.strip() if out.returncode == 0 else None
+
+
+def repo_root(cwd):
+    """The main checkout of the repository cwd is in, so worktrees resolve to their repository."""
+    common = git(cwd, "rev-parse", "--path-format=absolute", "--git-common-dir")
+    if not common:
+        return None
+    common = Path(common)
+    return str(common.parent if common.name == ".git" else common)
+
+
+def resolve_project(cwd, config):
+    """Name the project for a directory: by repository, then by remote, then by enclosing path."""
+    if os.environ.get("WORKLINE_PROJECT"):
+        return os.environ["WORKLINE_PROJECT"]
+    cwd = os.path.realpath(cwd)
+    root = repo_root(cwd)
+    if root:
+        root = os.path.realpath(root)
+        for name, p in config.items():
+            if p.get("path") == root:
+                return name
+        remote = git(cwd, "remote", "get-url", "origin")
+        if remote:
+            for name, p in config.items():
+                if p.get("path") and git(p["path"], "remote", "get-url", "origin") == remote:
+                    return name
+    best = None
+    for name, p in config.items():
+        path = p.get("path")
+        if path and (cwd == path or cwd.startswith(path + os.sep)):
+            if best is None or len(path) > len(config[best]["path"]):
+                best = name
+    if best:
+        return best
+    return Path(root).name if root else None
+
+
+def current_project(args, config):
+    name = getattr(args, "project", None) or resolve_project(os.getcwd(), config)
+    if not name:
+        die("not in a known project: pass -p NAME, or add it to " + str(CONFIG))
+    return name
+
+
+# ---------------------------------------------------------------- items
+
+
+def parse(path):
+    text = path.read_text()
+    if not text.startswith("---\n"):
+        die(f"{path}: no front matter")
+    head, _, body = text[4:].partition("\n---\n")
+    item = {"body": body.lstrip("\n"), "path": path}
+    for line in head.splitlines():
+        key, _, value = line.partition(":")
+        item[key.strip()] = value.strip()
+    for key in ("unblocks", "blocked_by"):
+        item[key] = [v.strip() for v in item.get(key, "").split(",") if v.strip()]
+    return item
+
+
+def render(item):
+    lines = ["---"]
+    for key in FIELDS:
+        value = item.get(key)
+        if isinstance(value, list):
+            value = ", ".join(value)
+        if value:
+            lines.append(f"{key}: {value}")
+    lines.append("---")
+    body = item.get("body", "").strip()
+    return "\n".join(lines) + "\n\n" + (body + "\n" if body else "")
+
+
+def save(item):
+    item["path"].write_text(render(item))
+
+
+def all_items(project=None):
+    root = DATA / "items"
+    dirs = [root / project] if project else sorted(p for p in root.glob("*") if p.is_dir())
+    items = [parse(f) for d in dirs if d.is_dir() for f in d.glob("*.md")]
+    return sorted(items, key=lambda i: (i["project"], int(i["id"].rsplit("-", 1)[1])))
+
+
+def find(item_id):
+    project = item_id.rsplit("-", 1)[0]
+    path = DATA / "items" / project / f"{item_id}.md"
+    if not path.exists():
+        die(f"no item {item_id}")
+    return parse(path)
+
+
+def create(project, kind, title, body, **fields):
+    if kind not in KINDS:
+        die(f"kind must be one of {', '.join(KINDS)}")
+    if "\n" in title:
+        die("the title must be one line; put details in the body")
+    directory = DATA / "items" / project
+    directory.mkdir(parents=True, exist_ok=True)
+    taken = [int(f.stem.rsplit("-", 1)[1]) for f in directory.glob("*.md")]
+    n = max(taken, default=0) + 1
+    while True:  # O_EXCL, so sessions adding at the same moment get different ids
+        path = directory / f"{project}-{n}.md"
+        try:
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
+            break
+        except FileExistsError:
+            n += 1
+    item = dict(id=path.stem, project=project, kind=kind, status="open", title=title,
+                created=today(), body=body or "", path=path, **fields)
+    with os.fdopen(fd, "w") as f:
+        f.write(render(item))
+    return item
+
+
+def append(item, heading, text):
+    if text:
+        item["body"] = item["body"].rstrip() + f"\n\n## {heading} ({today()})\n\n{text.strip()}\n"
+
+
+def read_text(value):
+    return sys.stdin.read() if value == "-" else value
+
+
+def line(item, config=None):
+    tags = [item["kind"]]
+    if item["status"] != "open":
+        tags.append(item["status"])
+    extra = ""
+    if item.get("from"):
+        extra += f"  (from {item['from']})"
+    if item["blocked_by"]:
+        extra += "  " + blocker_state(item)
+    return f"{item['id']:<14} [{'/'.join(tags)}] {item['title']}{extra}"
+
+
+def blockers(item):
+    out = []
+    for b in item["blocked_by"]:
+        try:
+            out.append(find(b))
+        except SystemExit:
+            out.append({"id": b, "status": "missing", "title": "?", "body": ""})
+    return out
+
+
+def is_waiting(item):
+    return item["status"] == "open" and any(b["status"] == "open" for b in blockers(item))
+
+
+def blocker_state(item):
+    return "; ".join(f"{b['id']} {b['status']}" for b in blockers(item))
+
+
+def resolution(item):
+    """The last section added when the item was closed, for the dependent to read."""
+    body = item["body"]
+    for heading in ("## Resolution", "## Dropped", "## Promoted"):
+        i = body.rfind(heading)
+        if i >= 0:
+            return body[i:].split("\n", 1)[1].strip()
+    return ""
+
+
+# ---------------------------------------------------------------- commands
+
+
+def cmd_add(args, config):
+    project = current_project(args, config)
+    item = create(project, args.kind, args.title, read_text(args.message))
+    print(item["id"])
+
+
+def cmd_request(args, config):
+    project = current_project(args, config)
+    dep = args.dependency
+    deps = config.get(project, {}).get("depends_on", [])
+    if dep not in deps and dep not in config:
+        die(f"{dep} isn't a project in {CONFIG}")
+    need, then = read_text(args.need), read_text(args.then)
+    if not need.strip() or not then.strip():
+        die("both --need and --then are required")
+    request = create(dep, args.kind, args.title, f"## Need\n\n{need.strip()}\n", **{"from": project})
+    follow = create(project, args.then_kind, args.then_title or f"Finish once {dep} has: {args.title}",
+                    f"## When unblocked\n\n{then.strip()}\n", blocked_by=[request["id"]])
+    request["unblocks"] = [follow["id"]]
+    save(request)
+    print(f"{request['id']} (the need, in {dep})")
+    print(f"{follow['id']} (what {project} does once it's met; cite it in TODOs)")
+
+
+def cmd_list(args, config):
+    project = None if args.all else current_project(args, config)
+    items = all_items(project)
+    if args.status != "all":
+        wanted = CLOSED if args.status == "closed" else (args.status,)
+        items = [i for i in items if i["status"] in wanted]
+    if args.kind:
+        items = [i for i in items if i["kind"] == args.kind]
+    if args.requests:
+        items = [i for i in items if i.get("from")]
+    if args.waiting:
+        items = [i for i in items if is_waiting(i)]
+    for i in items:
+        print(line(i))
+
+
+def cmd_show(args, config):
+    for item_id in args.ids:
+        item = find(item_id)
+        print(render(item).rstrip())
+        for b in blockers(item):
+            print(f"\n# Blocker {b['id']} [{b['status']}] {b['title']}")
+            if b["status"] != "open" and resolution(b):
+                print(resolution(b))
+        print(f"\n# file: {item['path']}")
+
+
+def cmd_path(args, config):
+    print(find(args.id)["path"])
+
+
+def cmd_note(args, config):
+    item = find(args.id)
+    append(item, "Note", read_text(args.text))
+    save(item)
+
+
+def cmd_set(args, config):
+    item = find(args.id)
+    if args.kind:
+        if args.kind not in KINDS:
+            die(f"kind must be one of {', '.join(KINDS)}")
+        item["kind"] = args.kind
+    if args.title:
+        item["title"] = args.title
+    if args.blocked_by is not None:
+        item["blocked_by"] = [b for b in args.blocked_by.split(",") if b]
+        for b in item["blocked_by"]:
+            blocker = find(b)
+            if item["id"] not in blocker["unblocks"]:
+                blocker["unblocks"].append(item["id"])
+                save(blocker)
+    save(item)
+
+
+def close(status, heading):
+    def run(args, config):
+        item = find(args.id)
+        if item["status"] != "open":
+            die(f"{item['id']} is already {item['status']}")
+        if item["unblocks"] and not args.message:
+            die(f"{item['id']} unblocks {', '.join(item['unblocks'])}: say with -m what they get "
+                "(the API, or why it won't happen), since their sessions read it")
+        item["status"], item["closed"] = status, today()
+        append(item, heading, read_text(args.message) if args.message else "")
+        save(item)
+        for d in item["unblocks"]:
+            print(f"{d} is no longer waiting on {item['id']}")
+    return run
+
+
+def cmd_reopen(args, config):
+    item = find(args.id)
+    item["status"], item["closed"] = "open", None
+    append(item, "Reopened", args.message or "")
+    save(item)
+
+
+def summary(project, config):
+    items = all_items(project)
+    open_items = [i for i in items if i["status"] == "open"]
+    deps = config.get(project, {}).get("depends_on", [])
+    dependents = [n for n, p in config.items() if project in p.get("depends_on", [])]
+    if not open_items and not deps and project not in config:
+        return ""
+    out = [f"workline ({project}): the work-item list outside this repository; see the workline skill."]
+    counts = ", ".join(f"{sum(i['kind'] == k for i in open_items)} {k}" for k in KINDS)
+    out.append(f"Open: {counts}. `workline list` shows them.")
+    if deps:
+        out.append(f"Depends on {', '.join(deps)}: when it lacks something, file it with `workline request` "
+                   "instead of working around it.")
+    requests = [i for i in open_items if i.get("from")]
+    if requests:
+        out.append("Requests from dependents (needs only; the design is this project's to choose):")
+        out += [f"  {line(i)}" for i in requests]
+    ready = [i for i in open_items if i["blocked_by"] and not is_waiting(i)]
+    if ready:
+        out.append("Unblocked, ready to resume (`workline show ID` has the plan and what the blocker delivered):")
+        out += [f"  {line(i)}" for i in ready]
+    waiting = [i for i in open_items if is_waiting(i)]
+    if waiting:
+        out.append(f"Waiting on dependencies: {len(waiting)} (`workline list --waiting`).")
+    if dependents:
+        out.append(f"Depended on by {', '.join(dependents)}.")
+    return "\n".join(out)
+
+
+def cmd_summary(args, config):
+    print(summary(current_project(args, config), config))
+
+
+def cmd_hook(args, config):
+    try:
+        data = json.load(sys.stdin)
+    except ValueError:
+        data = {}
+    project = resolve_project(data.get("cwd") or os.getcwd(), config)
+    text = summary(project, config) if project else ""
+    if text:
+        print(text)
+
+
+def cmd_projects(args, config):
+    here = resolve_project(os.getcwd(), config)
+    for name, p in config.items():
+        deps = f" -> {', '.join(p['depends_on'])}" if p["depends_on"] else ""
+        mark = "*" if name == here else " "
+        print(f"{mark} {name:<14} {p.get('path', '?')}{deps}")
+    if here and here not in config:
+        print(f"* {here:<14} (not in {CONFIG})")
+
+
+def main():
+    ap = argparse.ArgumentParser(prog="workline", description=__doc__.split("\n")[0])
+    ap.add_argument("-p", "--project", help="the project (default: from the current directory)")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    s = sub.add_parser("add", help="add an item to this project")
+    s.add_argument("kind", choices=KINDS)
+    s.add_argument("title")
+    s.add_argument("-m", "--message", default="", help="the body, Markdown; - reads stdin")
+    s.set_defaults(fn=cmd_add)
+
+    s = sub.add_parser("request", help="ask a dependency for something, and record how to resume")
+    s.add_argument("dependency")
+    s.add_argument("title", help="what is needed, as a capability, not an API")
+    s.add_argument("--need", required=True, help="what this project is trying to do and why; - reads stdin")
+    s.add_argument("--then", required=True, help="what this project will do once it's met; - reads stdin")
+    s.add_argument("--kind", choices=KINDS, default="todo", help="the request's size, a guess (default todo)")
+    s.add_argument("--then-kind", choices=KINDS, default="todo")
+    s.add_argument("--then-title")
+    s.set_defaults(fn=cmd_request)
+
+    s = sub.add_parser("list", help="list items (default: this project's open ones)")
+    s.add_argument("-a", "--all", action="store_true", help="every project")
+    s.add_argument("-k", "--kind", choices=KINDS)
+    s.add_argument("-s", "--status", default="open", choices=("open", "closed", "all") + CLOSED)
+    s.add_argument("-r", "--requests", action="store_true", help="only requests from dependents")
+    s.add_argument("-w", "--waiting", action="store_true", help="only items waiting on a dependency")
+    s.set_defaults(fn=cmd_list)
+
+    s = sub.add_parser("show", help="print items, with their blockers' resolutions")
+    s.add_argument("ids", nargs="+")
+    s.set_defaults(fn=cmd_show)
+
+    s = sub.add_parser("path", help="print an item's file, to edit its body")
+    s.add_argument("id")
+    s.set_defaults(fn=cmd_path)
+
+    s = sub.add_parser("note", help="append a dated note")
+    s.add_argument("id")
+    s.add_argument("text", help="- reads stdin")
+    s.set_defaults(fn=cmd_note)
+
+    s = sub.add_parser("set", help="change an item's kind, title or blockers")
+    s.add_argument("id")
+    s.add_argument("--kind", "-k")
+    s.add_argument("--title", "-t")
+    s.add_argument("--blocked-by", help="comma-separated item ids; empty clears")
+    s.set_defaults(fn=cmd_set)
+
+    for name, status, heading, help in (("done", "done", "Resolution", "close as done"),
+                                        ("drop", "dropped", "Dropped", "close without doing it"),
+                                        ("promote", "promoted", "Promoted", "close: moved to the roadmap")):
+        s = sub.add_parser(name, help=help)
+        s.add_argument("id")
+        s.add_argument("-m", "--message", help="what was done, or why not; - reads stdin")
+        s.set_defaults(fn=close(status, heading))
+
+    s = sub.add_parser("reopen")
+    s.add_argument("id")
+    s.add_argument("-m", "--message")
+    s.set_defaults(fn=cmd_reopen)
+
+    s = sub.add_parser("summary", help="what a session in this project should know")
+    s.set_defaults(fn=cmd_summary)
+
+    s = sub.add_parser("hook", help="SessionStart hook: reads the hook's JSON, prints the summary")
+    s.add_argument("event", choices=("session-start",))
+    s.set_defaults(fn=cmd_hook)
+
+    s = sub.add_parser("projects", help="list configured projects (* is the current one)")
+    s.set_defaults(fn=cmd_projects)
+
+    args = ap.parse_args()
+    args.fn(args, load_config())
+
+
+if __name__ == "__main__":
+    main()

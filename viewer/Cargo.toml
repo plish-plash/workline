@@ -1,0 +1,18 @@
+[package]
+name = "workline-viewer"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "A window that shows workline's items."
+publish = false
+
+# The `system` feature draws characters that silica's own fonts lack (emoji, CJK) in the system's fonts.
+[dependencies]
+silica-app = { path = "../../silica/silica-app" }
+silica-gui = { path = "../../silica/silica-gui", features = ["system"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+silica-wayland = { path = "../../silica/silica-wayland", features = ["system"] }
+
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+silica-winit = { path = "../../silica/silica-winit", features = ["system"] }

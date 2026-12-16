@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Workline
+Comment=Browse the work items of your projects
+Exec=workline-viewer
+Icon=org.gnome.Todo
+Terminal=false
+Categories=Development;ProjectManagement;
+Keywords=todo;tasks;items;
