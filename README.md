@@ -1,6 +1,16 @@
 # workline
 
-A work-item list for Claude Code sessions, kept outside the repositories and shared across projects.
+A work-item list that Claude Code sessions keep for you, shared across all your projects.
+
+Work on one thing always turns up others: a bug in another module, an idea for later, a feature missing from a library you also maintain. With workline, Claude files them as it goes and stays on the task you gave it. Each item has enough context for a later session to pick it up cold.
+
+It is most useful when your projects depend on each other. When Claude finds that a dependency lacks something, it doesn't build a workaround. It files a request in the dependency's list, explaining the need, and a plan for resuming in the current project's. Sessions in the dependency see the request when they start. Once it's done, the next session in the project that asked is told that its work is unblocked, and the item has the plan along with what was delivered.
+
+- **Nothing to repeat:** every session starts with a short summary of its project's list, and a skill teaches Claude the workflow, so your projects' `CLAUDE.md` files don't have to mention it.
+- **No clutter in your repositories:** items are plain Markdown files in your home directory, which you can read and edit yourself. The most that goes in your code is a `TODO` naming the item it waits for.
+- **Nothing to run:** it is a single Python script, with no server, account or dependencies. An optional [viewer](#viewer) shows every project's items in a window.
+
+## What's in it
 
 - `workline`: the command (Python 3.11+, no dependencies), linked from `~/.local/bin/workline`.
 - `skill/SKILL.md`: tells Claude when and how to file items. Linked from `~/.claude/skills/workline`.
@@ -71,10 +81,9 @@ To move to another computer, also copy the items (`~/.local/share/workline`) and
 
 The viewer is optional. The projects are on the left, the items of the one selected in the middle, and the details of the item selected on the right, or along the bottom of a tall window, until they are closed (Escape). It only reads the items: Refresh (F5) reads them again, and changes are made with `workline`. It runs on Wayland on Linux, and through winit elsewhere, which hasn't been tried yet.
 
-It is written in Rust (1.96 or later) with [silica](https://github.com/plish-plash/silica), which must be checked out beside this repository. From the top of the checkout:
+It is written in Rust (1.96 or later) with [frit](https://github.com/plish-plash/frit), which cargo downloads from crates.io. From the top of the checkout:
 
 ```sh
-git clone https://github.com/plish-plash/silica.git ../silica
 cd viewer && cargo run --release
 ```
 
@@ -85,7 +94,7 @@ cargo install --path viewer --locked --root ~/.local
 cp viewer/workline-viewer.desktop ~/.local/share/applications/
 ```
 
-The first command puts the program in `~/.local/bin`, which must be in the desktop session's `PATH`. Run it again to update the app after changes to the viewer or to silica. To remove it, run `cargo uninstall --root ~/.local workline-viewer` and delete the copied file.
+The first command puts the program in `~/.local/bin`, which must be in the desktop session's `PATH`. Run it again to update the app after changes to the viewer. To remove it, run `cargo uninstall --root ~/.local workline-viewer` and delete the copied file.
 
 ## Data
 

@@ -5,12 +5,12 @@ mod store;
 
 use std::{cell::Cell, rc::Rc};
 
-use silica_app::WindowOptions;
-use silica_gui::*;
+use frit::*;
+use frit_app::WindowOptions;
 #[cfg(target_os = "linux")]
-use silica_wayland::run;
+use frit_wayland::run;
 #[cfg(not(target_os = "linux"))]
-use silica_winit::run;
+use frit_winit::run;
 
 use crate::store::{Item, Store};
 
@@ -170,7 +170,6 @@ struct Details {
 impl Details {
     /// Builds the pane, with a button that runs `close` beside the title.
     fn build(gui: &mut Gui, close: CommandId) -> Details {
-        // TODO(workline-1): as in `add`.
         let title = Label::builder("").font(FontRole::TITLE).grow().build(gui);
         let close = Button::command_builder(close).build(gui);
         let header = Gui::row()
@@ -193,8 +192,6 @@ impl Details {
         Details { area, title, content }
     }
     /// Adds a label below the others.
-    ///
-    /// TODO(workline-1): a word wider than the pane widens the label, and the ends of its lines are clipped.
     fn add(self, gui: &mut Gui, label: LabelBuilder) {
         label.parent(self.content).build(gui);
     }

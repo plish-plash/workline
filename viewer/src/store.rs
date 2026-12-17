@@ -66,7 +66,7 @@ impl Item {
     pub fn is_open(&self) -> bool {
         self.status == "open"
     }
-    /// Orders items by project, then by number, so that `silica-9` comes before `silica-10`.
+    /// Orders items by project, then by number, so that `frit-9` comes before `frit-10`.
     pub fn order(&self) -> (&str, u64) {
         let number = self.id.rsplit_once('-').and_then(|(_, number)| number.parse().ok());
         (&self.project, number.unwrap_or(u64::MAX))

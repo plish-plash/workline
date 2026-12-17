@@ -1095,6 +1095,151 @@ dependencies = [
 ]
 
 [[package]]
+name = "frit"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8769fffd5dc728a2b99c777ecf0553c428b3f942458c6b39a47db2a79620d953"
+dependencies = [
+ "accesskit",
+ "bytemuck",
+ "etagere",
+ "euclid",
+ "frit-asset",
+ "frit-color",
+ "frit-layout",
+ "frit-theme",
+ "frit-wgpu",
+ "log",
+ "parley",
+ "skrifa",
+ "slotmap",
+ "unicode-segmentation",
+ "web-time",
+ "zeno",
+ "zeroize",
+]
+
+[[package]]
+name = "frit-app"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a0873e85928f3c760cf911a86ef5d782f48f203728b8a15f1cf133a016fa263a"
+dependencies = [
+ "env_logger",
+ "frit",
+ "log",
+]
+
+[[package]]
+name = "frit-asset"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b0120c9807448f80a6d0ea10cbde9f640748e28ccc6d22a926778a53534e1a86"
+dependencies = [
+ "bytemuck",
+ "euclid",
+ "frit-color",
+ "png",
+ "resvg",
+ "serde",
+ "serde-saphyr",
+]
+
+[[package]]
+name = "frit-color"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a854b814da2584546e439d85cd01525b3056f1de729a76f79e949ab84de5fa9a"
+dependencies = [
+ "bytemuck",
+ "fast-srgb8",
+ "serde",
+]
+
+[[package]]
+name = "frit-layout"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9b1202fa92a15390c47204b6e191f4d9b4071a1de7fc38359b6e71a54d63626c"
+dependencies = [
+ "euclid",
+ "log",
+ "slotmap",
+]
+
+[[package]]
+name = "frit-theme"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2b814c6a2847d574bbf79276948252b92ae79f5ef4c926536cf9c17f9891f491"
+dependencies = [
+ "euclid",
+ "fontique",
+ "frit-asset",
+ "frit-color",
+ "icu_provider",
+ "log",
+ "parley",
+ "serde",
+ "sys-locale",
+]
+
+[[package]]
+name = "frit-wayland"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f724bbaf8013202bc2f375e8a0f86208780c9ff568ca13f34d34c8da5b786bae"
+dependencies = [
+ "accesskit",
+ "accesskit_unix",
+ "calloop 0.14.5",
+ "euclid",
+ "frit",
+ "frit-app",
+ "frit-wgpu",
+ "icon",
+ "log",
+ "percent-encoding",
+ "pollster",
+ "raw-window-handle",
+ "smithay-client-toolkit 0.21.1",
+ "wayland-backend",
+ "wayland-client",
+ "wayland-protocols",
+ "zbus",
+]
+
+[[package]]
+name = "frit-wgpu"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "80c7d6d17ec1c8d491f4a332430f9ea997eec13a5e8107fe9b4eee52111f994e"
+dependencies = [
+ "bytemuck",
+ "euclid",
+ "frit-color",
+ "wgpu",
+]
+
+[[package]]
+name = "frit-winit"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "58cc7e12b307bdde8bca374afa2a1692d670cac1e6fe26ab05561f6af755ab2d"
+dependencies = [
+ "accesskit_winit",
+ "arboard",
+ "euclid",
+ "frit",
+ "frit-app",
+ "frit-wgpu",
+ "log",
+ "pollster",
+ "rfd",
+ "winit",
+]
+
+[[package]]
 name = "futures-core"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2840,133 +2985,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "silica-app"
-version = "0.1.0"
-dependencies = [
- "env_logger",
- "log",
- "silica-gui",
-]
-
-[[package]]
-name = "silica-asset"
-version = "0.1.0"
-dependencies = [
- "bytemuck",
- "euclid",
- "png",
- "resvg",
- "serde",
- "serde-saphyr",
- "silica-color",
-]
-
-[[package]]
-name = "silica-color"
-version = "0.1.0"
-dependencies = [
- "bytemuck",
- "fast-srgb8",
- "serde",
-]
-
-[[package]]
-name = "silica-gui"
-version = "0.1.0"
-dependencies = [
- "accesskit",
- "bytemuck",
- "etagere",
- "euclid",
- "log",
- "parley",
- "silica-asset",
- "silica-color",
- "silica-layout",
- "silica-theme",
- "silica-wgpu",
- "skrifa",
- "slotmap",
- "unicode-segmentation",
- "web-time",
- "zeno",
- "zeroize",
-]
-
-[[package]]
-name = "silica-layout"
-version = "0.1.0"
-dependencies = [
- "euclid",
- "log",
- "slotmap",
-]
-
-[[package]]
-name = "silica-theme"
-version = "0.1.0"
-dependencies = [
- "euclid",
- "fontique",
- "icu_provider",
- "log",
- "parley",
- "serde",
- "silica-asset",
- "silica-color",
- "sys-locale",
-]
-
-[[package]]
-name = "silica-wayland"
-version = "0.1.0"
-dependencies = [
- "accesskit",
- "accesskit_unix",
- "calloop 0.14.5",
- "euclid",
- "icon",
- "log",
- "percent-encoding",
- "pollster",
- "raw-window-handle",
- "silica-app",
- "silica-gui",
- "silica-wgpu",
- "smithay-client-toolkit 0.21.1",
- "wayland-backend",
- "wayland-client",
- "wayland-protocols",
- "zbus",
-]
-
-[[package]]
-name = "silica-wgpu"
-version = "0.1.0"
-dependencies = [
- "bytemuck",
- "euclid",
- "silica-color",
- "wgpu",
-]
-
-[[package]]
-name = "silica-winit"
-version = "0.1.0"
-dependencies = [
- "accesskit_winit",
- "arboard",
- "euclid",
- "log",
- "pollster",
- "rfd",
- "silica-app",
- "silica-gui",
- "silica-wgpu",
- "winit",
-]
-
-[[package]]
 name = "simd-adler32"
 version = "0.3.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4194,10 +4212,10 @@ dependencies = [
 name = "workline-viewer"
 version = "0.1.0"
 dependencies = [
- "silica-app",
- "silica-gui",
- "silica-wayland",
- "silica-winit",
+ "frit",
+ "frit-app",
+ "frit-wayland",
+ "frit-winit",
 ]
 
 [[package]]

@@ -8,7 +8,7 @@ workline is the user's work-item list for Claude Code sessions, kept outside the
 - `workline`: a single-file Python CLI.
 - `skill/SKILL.md`: the skill that tells Claude when and how to use the CLI.
 - A user-level `SessionStart` hook that injects a summary of the current project's list.
-- `viewer/`: a read-only GUI in Rust, on the user's toolkit silica.
+- `viewer/`: a read-only GUI in Rust, on the user's toolkit frit.
 
 README.md describes the data layout and the request model.
 
@@ -41,7 +41,7 @@ cargo test                                   # reading the store
 WORKLINE_DIR=/tmp/<scratch>/store cargo run
 ```
 
-To check it with real input and screenshots, run it in a headless sway with silica's `tools/headless` (see its README.md).
+To check it with real input and screenshots, run it in a headless sway with the scripts in `tools/headless` of [frit's repository](https://github.com/plish-plash/frit) (see the README.md there).
 
 ## Architecture
 
@@ -56,7 +56,7 @@ To check it with real input and screenshots, run it in a headless sway with sili
 
   Closing an item that has `unblocks` requires `-m`, because that text is what the dependent's session reads in `workline show`. "Waiting" and "unblocked" aren't stored: they're computed from the blockers' statuses.
 - **Summary:** `summary()` produces the hook's text, which goes straight into a session's context, so keep it short. It prints nothing for a directory that is neither configured nor has items. The hook must never fail or slow session start: stdlib only, and no network.
-- **Viewer (`viewer/`):** `store.rs` reads the item files itself rather than through the CLI, so it repeats `parse()`, `is_waiting()`, `resolution()` and the data directory's rules: change both when the format or those rules change. It doesn't read the config, so it lists only projects that have items. `main.rs` is the window, built with `silica-gui` on `silica-wayland` on Linux and `silica-winit` elsewhere; both have the same `run`, so only the `use` differs. The details pane is the outer splitter's, around the projects and the table, so that it spans the window when it is at the bottom; it is hidden while no item is selected. The silica crates are path dependencies on `../silica`; read its DESIGN.md before changing the interface. When silica lacks something, file it with `workline request silica`.
+- **Viewer (`viewer/`):** `store.rs` reads the item files itself rather than through the CLI, so it repeats `parse()`, `is_waiting()`, `resolution()` and the data directory's rules: change both when the format or those rules change. It doesn't read the config, so it lists only projects that have items. `main.rs` is the window, built with `frit` on `frit-wayland` on Linux and `frit-winit` elsewhere; both have the same `run`, so only the `use` differs. The details pane is the outer splitter's, around the projects and the table, so that it spans the window when it is at the bottom; it is hidden while no item is selected. The frit crates come from crates.io, and nothing here may need a checkout of frit; read [its DESIGN.md](https://github.com/plish-plash/frit/blob/main/DESIGN.md) before changing the interface. When frit lacks something, file it with `workline request frit`.
 
 ## Constraints
 
