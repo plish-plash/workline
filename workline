@@ -254,7 +254,7 @@ def cmd_request(args, config):
 
 def cmd_list(args, config):
     project = None if args.all else current_project(args, config)
-    items = all_items(project)
+    items = everything = all_items(project)
     if args.status != "all":
         wanted = CLOSED if args.status == "closed" else (args.status,)
         items = [i for i in items if i["status"] in wanted]
@@ -266,6 +266,17 @@ def cmd_list(args, config):
         items = [i for i in items if is_waiting(i)]
     for i in items:
         print(line(i))
+    if not items:
+        # Say so, since no output looks like a failure. On stderr, to keep stdout only items.
+        where = project or "any project"
+        if not everything:
+            print(f"No items in {where}.", file=sys.stderr)
+        else:
+            n_open = sum(i["status"] == "open" for i in everything)
+            filtered = args.kind or args.requests or args.waiting
+            what = "matching" if filtered or args.status == "all" else args.status
+            print(f"No {what} items in {where} ({n_open} open, {len(everything) - n_open} closed in total; "
+                  "`-s all` includes closed ones).", file=sys.stderr)
 
 
 def cmd_show(args, config):
