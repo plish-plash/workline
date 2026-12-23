@@ -11,6 +11,7 @@ import argparse
 import datetime
 import json
 import os
+import re
 import subprocess
 import sys
 import tomllib
@@ -42,10 +43,11 @@ def today():
 
 
 def load_config():
-    if not CONFIG.exists():
-        return {}
-    with open(CONFIG, "rb") as f:
-        projects = tomllib.load(f).get("projects", {})
+    return parse_config(CONFIG.read_text(encoding="utf-8")) if CONFIG.exists() else {}
+
+
+def parse_config(text):
+    projects = tomllib.loads(text).get("projects", {})
     for p in projects.values():
         if "path" in p:
             p["path"] = os.path.realpath(os.path.expanduser(p["path"]))
@@ -71,9 +73,12 @@ def repo_root(cwd):
 
 
 def resolve_project(cwd, config):
+    """Name the project for a directory, unless the environment names one."""
+    return os.environ.get("WORKLINE_PROJECT") or resolve_directory(cwd, config)
+
+
+def resolve_directory(cwd, config):
     """Name the project for a directory: by repository, then by remote, then by enclosing path."""
-    if os.environ.get("WORKLINE_PROJECT"):
-        return os.environ["WORKLINE_PROJECT"]
     cwd = os.path.realpath(cwd)
     root = repo_root(cwd)
     if root:
@@ -100,7 +105,7 @@ def resolve_project(cwd, config):
 def current_project(args, config):
     name = getattr(args, "project", None) or resolve_project(os.getcwd(), config)
     if not name:
-        die("not in a known project: pass -p NAME, or add it to " + str(CONFIG))
+        die("not in a known project: pass -p NAME, or add this directory with `workline projects add`")
     return name
 
 
@@ -239,7 +244,7 @@ def cmd_request(args, config):
     dep = args.dependency
     deps = config.get(project, {}).get("depends_on", [])
     if dep not in deps and dep not in config:
-        die(f"{dep} isn't a project in {CONFIG}")
+        die(f"{dep} isn't a project in {CONFIG}; `workline projects add PATH` adds one")
     need, then = read_text(args.need), read_text(args.then)
     if not need.strip() or not then.strip():
         die("both --need and --then are required")
@@ -392,7 +397,51 @@ def cmd_projects(args, config):
         mark = "*" if name == here else " "
         print(f"{mark} {name:<14} {p.get('path', '?')}{deps}")
     if here and here not in config:
-        print(f"* {here:<14} (not in {CONFIG})")
+        print(f"* {here:<14} (not in {CONFIG}; `workline projects add` adds it)")
+
+
+def cmd_projects_add(args, config):
+    path = os.path.realpath(os.path.expanduser(args.path or os.getcwd()))
+    if not os.path.isdir(path):
+        die(f"{path} isn't a directory")
+    # The main checkout, for a repository or worktree. A subdirectory named explicitly is kept.
+    top = git(path, "rev-parse", "--show-toplevel")
+    if top and (not args.path or os.path.realpath(top) == path):
+        path = os.path.realpath(repo_root(path))
+    name = args.name or Path(path).name
+    if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*", name):  # it names a directory and prefixes ids
+        die(f"{name!r} can't be a project name: pass --name with letters, digits, '-', '_' and '.'")
+    if name in config:
+        die(f"{name} is already in {CONFIG}, at {config[name].get('path', '?')}: pass --name to use another name")
+    deps = list(dict.fromkeys(d.strip() for d in args.depends_on.split(",") if d.strip()))
+    for d in deps:
+        if d not in config:
+            die(f"{d} isn't a project in {CONFIG}: add it first")
+
+    home = os.path.realpath(Path.home())
+    shown = "~" + path[len(home):] if path.startswith(home + os.sep) else path
+    quote = lambda s: json.dumps(s, ensure_ascii=False)  # also a valid TOML string
+    entry = f"[projects.{quote(name) if '.' in name else name}]\npath = {quote(shown)}\n"
+    if deps:
+        entry += f"depends_on = [{', '.join(map(quote, deps))}]\n"
+
+    # Append, to keep the user's comments and layout, once the result is known to work.
+    old = CONFIG.read_text(encoding="utf-8") if CONFIG.exists() else ""
+    gap = "" if not old else "\n" if old.endswith("\n") else "\n\n"
+    try:
+        found = resolve_directory(path, parse_config(old + gap + entry))
+    except tomllib.TOMLDecodeError as e:
+        die(f"can't add to {CONFIG} ({e}): edit it by hand, adding\n{entry}")
+    if found != name:
+        die(f"{path} already belongs to {found}")
+    CONFIG.parent.mkdir(parents=True, exist_ok=True)
+    with open(CONFIG, "a", encoding="utf-8") as f:
+        f.write(gap + entry)
+    print(f"{name} {shown}" + (f" -> {', '.join(deps)}" if deps else ""))
+    before = resolve_directory(path, config)
+    if before and before != name and before not in config and all_items(before):
+        print(f"workline: this directory's items so far are under {before} (`workline -p {before} list`); "
+              f"they don't move to {name}", file=sys.stderr)
 
 
 def main():
@@ -464,8 +513,13 @@ def main():
     s.add_argument("event", choices=("session-start",))
     s.set_defaults(fn=cmd_hook)
 
-    s = sub.add_parser("projects", help="list configured projects (* is the current one)")
+    s = sub.add_parser("projects", help="list configured projects (* is the current one), or add one")
     s.set_defaults(fn=cmd_projects)
+    s = s.add_subparsers(dest="projects_cmd").add_parser("add", help="add a project to the config")
+    s.add_argument("path", nargs="?", help="its directory (default: the current repository or directory)")
+    s.add_argument("-n", "--name", help="default: the directory's name")
+    s.add_argument("-d", "--depends-on", default="", help="comma-separated projects it can send requests to")
+    s.set_defaults(fn=cmd_projects_add)
 
     args = ap.parse_args()
     args.fn(args, load_config())

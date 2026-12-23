@@ -53,7 +53,14 @@ You need [Claude Code](https://claude.com/claude-code), git and Python 3.11 or l
    }
    ```
 
-3. List your projects in `~/.config/workline/config.toml`, with the projects each one depends on:
+3. Add your projects, each after the projects it depends on:
+
+   ```sh
+   workline projects add ~/src/engine
+   workline projects add ~/src/game --depends-on engine
+   ```
+
+   Without a path, it adds the repository you are in. The project is named after its folder unless you pass `--name`. To change or remove a project, edit `~/.config/workline/config.toml`, where they are kept:
 
    ```toml
    [projects.engine]

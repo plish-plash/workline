@@ -30,7 +30,7 @@ echo '{"cwd":"/path/to/a/project"}' | workline hook session-start   # what a ses
 python3 -c 'import json, os; json.load(open(os.path.expanduser("~/.claude/settings.json")))'     # after touching the hook
 ```
 
-Project resolution reads the real config (`~/.config/workline/config.toml`) even with `WORKLINE_DIR` set. Use `WORKLINE_PROJECT` or `-p` to test without depending on it.
+Project resolution reads the real config (`~/.config/workline/config.toml`) even with `WORKLINE_DIR` set. Use `WORKLINE_PROJECT` or `-p` to test without depending on it, and set `XDG_CONFIG_HOME` to a scratch directory before testing `workline projects add`, which writes to it.
 
 For the viewer, in `viewer/`:
 
@@ -50,6 +50,7 @@ To check it with real input and screenshots, run it in a headless sway with the 
   - Item bodies are free Markdown that users and Claude edit directly (`workline path ID`). Status changes go through the CLI and append dated `## <Heading> (<date>)` sections.
   - `resolution()` finds the closing section by its heading (`## Resolution`, `## Dropped`, `## Promoted`). Renaming those headings breaks what dependents see.
 - **Project resolution (`resolve_project`):** `WORKLINE_PROJECT`, then the git common dir's parent matched against configured paths (so worktrees resolve to their main checkout), then the `origin` remote, then the deepest configured path containing the directory, then the repository's folder name. The hook resolves from the `cwd` in its stdin JSON, not the process's directory.
+- **Config:** `workline projects add` appends to the config as text, since the standard library can't write TOML and the user's comments must survive. It parses the result before writing it. Changing or removing a project is still done by hand.
 - **Requests:** `workline request DEP` creates two items:
   - the need, in the dependency, with `from:` and `unblocks:`;
   - the follow-up, in the requester, with `blocked_by:`.

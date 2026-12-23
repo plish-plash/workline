@@ -101,4 +101,8 @@ workline path ID               # the item's file: edit the body there; change st
 workline done|drop|promote ID -m "..."
 workline reopen ID
 workline -p NAME list          # another project's list (-p goes before the command)
+workline projects              # the user's projects, and what each depends on
+workline projects add [PATH] [--name NAME] [--depends-on NAME,NAME]   # default: the current repository
 ```
+
+Add a project only when the user asks for it or agrees to it. Its dependencies must be added first. To change or remove one, edit the config file, `~/.config/workline/config.toml`.
